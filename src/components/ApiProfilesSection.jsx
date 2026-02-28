@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Card from "./Card.jsx";
+import useDebouncedValue from "../hooks/useDebouncedValue.js";
 
 const TITLES_URL = "https://web.ics.purdue.edu/~zong6/profile-app/get-titles.php";
-const ALL_DATA_URL = "https://web.ics.purdue.edu/~zong6/profile-app/fetch-data.php";
 const FILTER_URL =
   "https://web.ics.purdue.edu/~zong6/profile-app/fetch-data-with-filter.php";
 
@@ -11,6 +11,9 @@ export default function ApiProfilesSection({ mode }) {
   const [titles, setTitles] = useState(["All"]);
   const [filterTitle, setFilterTitle] = useState("All");
   const [searchText, setSearchText] = useState("");
+
+  // ✅ custom hook: debounce typing
+  const debouncedSearch = useDebouncedValue(searchText, 350);
 
   const [page, setPage] = useState(1);
   const limit = 10;
@@ -31,10 +34,8 @@ export default function ApiProfilesSection({ mode }) {
       try {
         const res = await fetch(TITLES_URL);
         if (!res.ok) throw new Error("Failed to load titles");
-
         const data = await res.json();
 
-        // Handles: ["Developer", ...] OR [{title:"Developer"}, ...]
         const extracted = Array.isArray(data)
           ? data
               .map((t) => (typeof t === "string" ? t : t?.title))
@@ -56,12 +57,12 @@ export default function ApiProfilesSection({ mode }) {
     };
   }, []);
 
-  // Reset page when filter/search changes
+  // Reset to page 1 when filter/search changes
   useEffect(() => {
     setPage(1);
-  }, [filterTitle, searchText]);
+  }, [filterTitle, debouncedSearch]);
 
-  // Fetch profiles whenever filters/page changes
+  // ✅ Fetch filtered profiles WITH page + limit (matches the lab API signature)
   useEffect(() => {
     let ignore = false;
 
@@ -70,26 +71,31 @@ export default function ApiProfilesSection({ mode }) {
       setError("");
 
       try {
-        const hasFilter = filterTitle !== "All" || searchText.trim() !== "";
+        const params = new URLSearchParams({
+          title: filterTitle === "All" ? "" : filterTitle,
+          name: debouncedSearch.trim(),
+          page: String(page),
+          limit: String(limit),
+        });
 
-        let url = ALL_DATA_URL;
-
-        if (hasFilter) {
-          const params = new URLSearchParams({
-            title: filterTitle === "All" ? "" : filterTitle,
-            name: searchText.trim(),
-            page: String(page),
-            limit: String(limit),
-          });
-
-          url = `${FILTER_URL}?${params.toString()}`;
-        }
+        const url = `${FILTER_URL}?${params.toString()}`;
 
         const res = await fetch(url);
         if (!res.ok) throw new Error("Failed to load profiles");
 
         const data = await res.json();
-        const list = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
+
+        // Handle common API shapes:
+        // 1) [ ... ]
+        // 2) { data: [ ... ] }
+        // 3) { profiles: [ ... ] }
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data?.profiles)
+          ? data.profiles
+          : [];
 
         if (!ignore) setProfiles(list);
       } catch (e) {
@@ -103,9 +109,9 @@ export default function ApiProfilesSection({ mode }) {
     return () => {
       ignore = true;
     };
-  }, [filterTitle, searchText, page]);
+  }, [filterTitle, debouncedSearch, page]);
 
-  // Convert profiles -> card props
+  // Convert API profiles into Card props
   const cardsFromApi = useMemo(() => {
     return profiles.map((p, idx) => {
       const id = p?.id ?? p?.profile_id ?? p?.ID ?? String(idx);
@@ -114,17 +120,22 @@ export default function ApiProfilesSection({ mode }) {
       const title = p?.title ?? "No Title";
       const email = p?.email ?? "";
       const bio = p?.bio ?? "";
-      const image =
-        p?.image ?? p?.image_url ?? p?.photo ?? p?.img ?? "";
+
+      const image = p?.image ?? p?.image_url ?? p?.photo ?? p?.img ?? "";
 
       return {
         id,
         title: name,
-        description: `${title}${email ? ` • ${email}` : ""}${bio ? `\n\n${bio}` : ""}`,
+        description: `${title}${email ? ` • ${email}` : ""}${
+          bio ? `\n\n${bio}` : ""
+        }`,
         image: image || "",
       };
     });
   }, [profiles]);
+
+  const canGoPrev = page > 1;
+  const canGoNext = profiles.length === limit; // if we got a full page, assume there may be another
 
   return (
     <div>
@@ -151,14 +162,22 @@ export default function ApiProfilesSection({ mode }) {
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="Search by name..."
           />
+          {searchText !== debouncedSearch && (
+            <small style={{ display: "block", opacity: 0.7 }}>Searching…</small>
+          )}
         </label>
 
         <div className="control" style={{ alignSelf: "end" }}>
-          <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={!canGoPrev}
+          >
             Prev
           </button>
+
           <span style={{ padding: "0 10px" }}>Page {page}</span>
-          <button onClick={() => setPage((p) => p + 1)} disabled={profiles.length < limit}>
+
+          <button onClick={() => setPage((p) => p + 1)} disabled={!canGoNext}>
             Next
           </button>
         </div>
