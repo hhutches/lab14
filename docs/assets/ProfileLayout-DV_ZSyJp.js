@@ -1,0 +1,1 @@
+import{u as t,j as a,O as e}from"./index-DSujk1no.js";function o(){const s=t();return a.jsxs("main",{className:"content",children:[a.jsx("div",{className:"profileLayoutBar",children:a.jsx("button",{className:"backBtn",onClick:()=>s(-1),children:"← Go Back"})}),a.jsx(e,{})]})}export{o as default};

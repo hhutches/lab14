@@ -1,0 +1,1 @@
+import{j as e,S as t}from"./index-DSujk1no.js";function a(){return e.jsx("main",{className:"content",children:e.jsx(t,{id:"about",title:"About",children:e.jsx("p",{children:"This Profile App demonstrates controlled forms with validation, card rendering, and fetching profiles from an API. It has been refactored into a multi-page app using React Router."})})})}export{a as default};
